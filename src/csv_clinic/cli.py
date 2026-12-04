@@ -30,7 +30,8 @@ def inspect_csv(
         f"[bold]Encoding:[/bold] {profile.encoding}  "
         f"[bold]Rows:[/bold] {profile.row_count}  "
         f"[bold]Columns:[/bold] {profile.column_count}  "
-        f"[bold]Duplicate rows:[/bold] {profile.duplicate_rows}"
+        f"[bold]Duplicate rows:[/bold] {profile.duplicate_rows}  "
+        f"[bold]Health Score:[/bold] {profile.health_score:.1f}/100 ({profile.health_grade})"
     )
 
     table = Table(title="Column Profile")
@@ -69,6 +70,7 @@ def inspect_csv(
         num_table.add_column("Min", justify="right")
         num_table.add_column("Max", justify="right")
         num_table.add_column("IQR Bounds", justify="right")
+        num_table.add_column("Outliers (Z>3)", justify="right")
         for col in numeric_cols:
             assert col.stats is not None
             s = col.stats
@@ -80,5 +82,6 @@ def inspect_csv(
                 f"{s.min:.2f}",
                 f"{s.max:.2f}",
                 f"[{s.lower_bound:.2f}, {s.upper_bound:.2f}]",
+                f"{s.zscore_outlier_count} ({s.zscore_outlier_pct:.1f}%)",
             )
         console.print(num_table)

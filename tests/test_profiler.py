@@ -128,5 +128,28 @@ def test_numeric_stats_edge_cases() -> None:
     assert by_name["single"].stats is not None
     assert by_name["single"].stats.std == 0.0
     assert by_name["single"].stats.outlier_count == 0
+    assert by_name["single"].stats.zscore_outlier_count == 0
     assert by_name["all_nan"].stats is None
     assert by_name["flag"].stats is None
+
+
+def test_zscore_outliers_and_health_score() -> None:
+    clean_df = pd.DataFrame({"id": [1, 2, 3, 4], "val": [10.0, 11.0, 12.0, 13.0]})
+    clean_profile = profile_dataframe(clean_df)
+    assert clean_profile.health_score == 100.0
+    assert clean_profile.health_grade == "A"
+
+    # 14 normal values + 1 extreme outlier -> |z| > 3
+    extreme_df = pd.DataFrame(
+        {"val": [10.0] * 14 + [1000.0]}
+    )
+    extreme_profile = profile_dataframe(extreme_df)
+    val_stats = extreme_profile.columns[0].stats
+    assert val_stats is not None
+    assert val_stats.zscore_outlier_count == 1
+    assert val_stats.zscore_outlier_pct == pytest.approx(6.67, abs=0.01)
+
+    empty_df = pd.DataFrame(columns=["a", "b"])
+    empty_profile = profile_dataframe(empty_df)
+    assert empty_profile.health_score == 0.0
+    assert empty_profile.health_grade == "F"
