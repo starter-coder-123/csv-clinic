@@ -40,8 +40,14 @@ def inspect_csv(
     table.add_column("Missing", justify="right")
     table.add_column("Missing %", justify="right")
     table.add_column("Unique", justify="right")
+    table.add_column("Outliers (IQR)", justify="right")
 
     for col in profile.columns:
+        outlier_text = (
+            f"{col.stats.outlier_count} ({col.stats.outlier_pct:.1f}%)"
+            if col.stats is not None
+            else "-"
+        )
         table.add_row(
             col.name,
             col.dtype,
@@ -49,5 +55,30 @@ def inspect_csv(
             str(col.missing_count),
             f"{col.missing_pct:.2f}%",
             str(col.unique_count),
+            outlier_text,
         )
     console.print(table)
+
+    numeric_cols = [c for c in profile.columns if c.stats is not None]
+    if numeric_cols:
+        num_table = Table(title="Numeric Summary")
+        num_table.add_column("Column", style="cyan")
+        num_table.add_column("Mean", justify="right")
+        num_table.add_column("Median", justify="right")
+        num_table.add_column("Std", justify="right")
+        num_table.add_column("Min", justify="right")
+        num_table.add_column("Max", justify="right")
+        num_table.add_column("IQR Bounds", justify="right")
+        for col in numeric_cols:
+            assert col.stats is not None
+            s = col.stats
+            num_table.add_row(
+                col.name,
+                f"{s.mean:.2f}",
+                f"{s.median:.2f}",
+                f"{s.std:.2f}",
+                f"{s.min:.2f}",
+                f"{s.max:.2f}",
+                f"[{s.lower_bound:.2f}, {s.upper_bound:.2f}]",
+            )
+        console.print(num_table)

@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from typer.testing import CliRunner
 
 from csv_clinic.cli import app
 from csv_clinic.loader import CSVLoadError, load_csv
-from csv_clinic.profiler import profile_csv
+from csv_clinic.profiler import profile_csv, profile_dataframe
 
 
 def test_profile_csv_basic_stats_and_duplicates(tmp_path: Path) -> None:
@@ -86,3 +87,46 @@ def test_cli_inspect_success_and_error(tmp_path: Path) -> None:
     missing = runner.invoke(app, [str(tmp_path / "nope.csv")])
     assert missing.exit_code == 1
     assert "Error:" in missing.stdout
+
+
+def test_numeric_stats_and_iqr_outlier_detection(tmp_path: Path) -> None:
+    csv_file = tmp_path / "outliers.csv"
+    csv_file.write_text(
+        "label,score\na,10\nb,11\nc,12\nd,13\ne,14\nf,100\n",
+        encoding="utf-8",
+    )
+    profile = profile_csv(csv_file)
+
+    label_col = next(c for c in profile.columns if c.name == "label")
+    assert label_col.stats is None
+
+    score_col = next(c for c in profile.columns if c.name == "score")
+    assert score_col.stats is not None
+    assert score_col.stats.min == 10.0
+    assert score_col.stats.max == 100.0
+    assert score_col.stats.outlier_count == 1
+    assert score_col.stats.outlier_pct == pytest.approx(16.67, abs=0.01)
+
+    runner = CliRunner()
+    res = runner.invoke(app, [str(csv_file)])
+    assert res.exit_code == 0
+    assert "Numeric Summary" in res.stdout
+    assert "1 (16.7%)" in res.stdout
+
+
+def test_numeric_stats_edge_cases() -> None:
+    df = pd.DataFrame(
+        {
+            "single": [42.0, None],
+            "all_nan": pd.Series([None, None], dtype="float64"),
+            "flag": [True, False],
+        }
+    )
+    profile = profile_dataframe(df)
+    by_name = {c.name: c for c in profile.columns}
+
+    assert by_name["single"].stats is not None
+    assert by_name["single"].stats.std == 0.0
+    assert by_name["single"].stats.outlier_count == 0
+    assert by_name["all_nan"].stats is None
+    assert by_name["flag"].stats is None
